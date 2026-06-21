@@ -1,0 +1,1727 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Gradual Metronome</title>
+  <style>
+    :root {
+      --bg: #111827;
+      --panel: rgba(255,255,255,0.08);
+      --panel-strong: rgba(255,255,255,0.12);
+      --text: #f9fafb;
+      --muted: #a7b0c0;
+      --line: rgba(255,255,255,0.14);
+      --accent: #6ee7b7;
+      --accent-strong: #34d399;
+      --danger: #fb7185;
+      --warning: #fbbf24;
+      --shadow: 0 20px 60px rgba(0,0,0,0.35);
+      --radius: 22px;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      color: var(--text);
+      background:
+        radial-gradient(circle at 20% 10%, rgba(110,231,183,0.18), transparent 32%),
+        radial-gradient(circle at 80% 80%, rgba(96,165,250,0.15), transparent 34%),
+        var(--bg);
+    }
+
+    button, input, select {
+      font: inherit;
+    }
+
+    .page {
+      width: min(1280px, 100%);
+      margin: 0 auto;
+      padding: 22px;
+    }
+
+    .header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      margin-bottom: 18px;
+    }
+
+    .title-block h1 {
+      margin: 0;
+      font-size: clamp(24px, 3vw, 38px);
+      letter-spacing: 0.02em;
+    }
+
+    .title-block p {
+      margin: 6px 0 0;
+      color: var(--muted);
+      font-size: 14px;
+    }
+
+    .mobile-settings-button {
+      display: none;
+      border: 1px solid var(--line);
+      background: var(--panel-strong);
+      color: var(--text);
+      border-radius: 999px;
+      padding: 11px 16px;
+      cursor: pointer;
+    }
+
+    .app-grid {
+      display: grid;
+      grid-template-columns: minmax(280px, 330px) minmax(340px, 1fr) minmax(260px, 320px);
+      grid-template-areas: "settings stage status";
+      gap: 18px;
+      align-items: stretch;
+    }
+
+    .panel {
+      background: var(--panel);
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow);
+      backdrop-filter: blur(16px);
+    }
+
+    .settings-panel { grid-area: settings; padding: 18px; }
+    .stage-panel { grid-area: stage; padding: 24px; }
+    .status-panel { grid-area: status; padding: 18px; }
+
+    .panel h2 {
+      margin: 0 0 14px;
+      font-size: 18px;
+    }
+
+    .setting-group {
+      padding: 14px 0;
+      border-top: 1px solid var(--line);
+    }
+
+    .setting-group:first-of-type {
+      border-top: 0;
+      padding-top: 0;
+    }
+
+    .setting-label {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      color: var(--muted);
+      font-size: 13px;
+      margin-bottom: 8px;
+    }
+
+    .control-row {
+      display: grid;
+      grid-template-columns: 1fr 82px;
+      gap: 10px;
+      align-items: center;
+      margin-bottom: 10px;
+    }
+
+    .control-row:last-child { margin-bottom: 0; }
+
+    input[type="range"] {
+      width: 100%;
+      accent-color: var(--accent-strong);
+    }
+
+    input[type="number"], select {
+      width: 100%;
+      color: var(--text);
+      background: rgba(255,255,255,0.08);
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      padding: 10px 9px;
+      outline: none;
+    }
+
+    select option, select optgroup {
+      color: #111827;
+    }
+
+    .toggle-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 10px;
+    }
+
+    .switch-label {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      color: var(--text);
+      font-weight: 650;
+    }
+
+    .switch-label input {
+      width: 20px;
+      height: 20px;
+      accent-color: var(--accent-strong);
+    }
+
+    .disabled-block {
+      opacity: 0.38;
+      filter: grayscale(1);
+      pointer-events: none;
+    }
+
+    .custom-meter {
+      display: grid;
+      grid-template-columns: 1fr auto 1fr auto;
+      gap: 8px;
+      align-items: center;
+    }
+
+    .custom-meter span {
+      color: var(--muted);
+      font-size: 22px;
+    }
+
+    .mini-button {
+      border: 0;
+      background: var(--accent);
+      color: #052e21;
+      border-radius: 12px;
+      padding: 10px 12px;
+      cursor: pointer;
+      font-weight: 800;
+      white-space: nowrap;
+    }
+
+    .mini-button:active { transform: translateY(1px); }
+
+    .hint {
+      color: var(--muted);
+      font-size: 12px;
+      line-height: 1.55;
+      margin-top: 8px;
+    }
+
+    .constraint-card {
+      margin-top: 10px;
+      padding: 10px 12px;
+      border: 1px solid rgba(251,191,36,0.28);
+      border-radius: 14px;
+      background: rgba(251,191,36,0.08);
+      color: var(--muted);
+      font-size: 12px;
+      line-height: 1.55;
+    }
+
+    .constraint-card strong {
+      color: var(--warning);
+    }
+
+    .constraint-card ul {
+      margin: 6px 0 0;
+      padding-left: 18px;
+    }
+
+    .constraint-card li {
+      margin: 2px 0;
+    }
+
+    .file-input {
+      width: 100%;
+      color: var(--muted);
+      background: rgba(255,255,255,0.06);
+      border: 1px dashed var(--line);
+      border-radius: 12px;
+      padding: 10px;
+    }
+
+    .custom-sound-list {
+      display: grid;
+      gap: 8px;
+      margin-top: 10px;
+    }
+
+    .custom-sound-item {
+      display: grid;
+      grid-template-columns: 1fr auto;
+      gap: 8px;
+      align-items: center;
+      padding: 9px 10px;
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      background: rgba(255,255,255,0.06);
+      color: var(--text);
+      font-size: 13px;
+    }
+
+    .custom-sound-item small {
+      display: block;
+      color: var(--muted);
+      margin-top: 2px;
+    }
+
+    .delete-sound-button {
+      border: 1px solid rgba(251,113,133,0.45);
+      background: rgba(251,113,133,0.12);
+      color: #fecdd3;
+      border-radius: 10px;
+      padding: 7px 9px;
+      cursor: pointer;
+      font-weight: 800;
+    }
+
+    .stage-panel {
+      min-height: 560px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .stage-panel::before {
+      content: "";
+      position: absolute;
+      width: 360px;
+      height: 360px;
+      border-radius: 50%;
+      background: radial-gradient(circle, rgba(110,231,183,0.16), transparent 66%);
+      pointer-events: none;
+    }
+
+    .bpm-label {
+      position: relative;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: 0.18em;
+      font-size: 13px;
+      margin-bottom: 6px;
+    }
+
+    .bpm-display {
+      position: relative;
+      font-size: clamp(76px, 11vw, 150px);
+      font-weight: 900;
+      line-height: 0.92;
+      letter-spacing: -0.08em;
+      margin-right: 0.08em;
+    }
+
+    .meter-display {
+      position: relative;
+      margin-top: 8px;
+      color: var(--muted);
+      font-weight: 650;
+    }
+
+    .metronome-orb {
+      position: relative;
+      width: min(46vw, 210px);
+      height: min(46vw, 210px);
+      max-width: 210px;
+      max-height: 210px;
+      border-radius: 50%;
+      margin: 32px 0 28px;
+      display: grid;
+      place-items: center;
+      background:
+        radial-gradient(circle at 35% 28%, rgba(255,255,255,0.95), rgba(110,231,183,0.9) 18%, rgba(52,211,153,0.75) 42%, rgba(16,185,129,0.18) 66%, rgba(255,255,255,0.03) 68%),
+        rgba(255,255,255,0.08);
+      border: 1px solid rgba(255,255,255,0.22);
+      box-shadow: 0 0 0 0 rgba(110,231,183,0.28), 0 24px 70px rgba(0,0,0,0.28);
+      transition: transform 80ms ease, box-shadow 80ms ease;
+    }
+
+    .metronome-orb::after {
+      content: "";
+      width: 28%;
+      height: 28%;
+      border-radius: 50%;
+      background: rgba(255,255,255,0.85);
+      box-shadow: 0 0 24px rgba(255,255,255,0.6);
+    }
+
+    .metronome-orb.pulse {
+      transform: scale(1.08);
+      box-shadow: 0 0 0 26px rgba(110,231,183,0.10), 0 28px 80px rgba(0,0,0,0.32);
+    }
+
+    .transport {
+      position: relative;
+      display: flex;
+      gap: 12px;
+      justify-content: center;
+      align-items: center;
+      flex-wrap: wrap;
+    }
+
+    .transport button {
+      min-width: 76px;
+      border: 1px solid var(--line);
+      background: rgba(255,255,255,0.10);
+      color: var(--text);
+      border-radius: 18px;
+      padding: 14px 18px;
+      cursor: pointer;
+      font-weight: 900;
+      font-size: 18px;
+      transition: transform 100ms ease, background 100ms ease;
+    }
+
+    .transport button:first-child {
+      background: var(--accent);
+      color: #052e21;
+      border-color: transparent;
+    }
+
+    .transport button:hover, .mobile-settings-button:hover, .mini-button:hover {
+      filter: brightness(1.08);
+    }
+
+    .transport button:active { transform: translateY(1px); }
+
+    .below-stage-info {
+      position: relative;
+      margin-top: 18px;
+      display: grid;
+      grid-template-columns: repeat(2, minmax(130px, 1fr));
+      gap: 10px;
+      width: min(430px, 100%);
+    }
+
+    .info-chip {
+      background: rgba(255,255,255,0.07);
+      border: 1px solid var(--line);
+      border-radius: 16px;
+      padding: 12px;
+    }
+
+    .info-chip .name {
+      color: var(--muted);
+      font-size: 12px;
+      margin-bottom: 4px;
+    }
+
+    .info-chip .value {
+      font-weight: 850;
+      font-size: 18px;
+    }
+
+    .status-list {
+      display: grid;
+      gap: 10px;
+    }
+
+    .status-item {
+      display: flex;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 12px 0;
+      border-top: 1px solid var(--line);
+    }
+
+    .status-item:first-child { border-top: 0; }
+
+    .status-item span:first-child {
+      color: var(--muted);
+    }
+
+    .status-item span:last-child {
+      font-weight: 750;
+      text-align: right;
+    }
+
+    .warning {
+      display: none;
+      margin-top: 12px;
+      padding: 12px;
+      border-radius: 16px;
+      border: 1px solid rgba(251,191,36,0.35);
+      color: #fde68a;
+      background: rgba(251,191,36,0.08);
+      line-height: 1.55;
+      font-size: 13px;
+    }
+
+    .warning.show { display: block; }
+
+    .saved-toast {
+      position: fixed;
+      right: 18px;
+      bottom: 18px;
+      background: rgba(5,46,33,0.96);
+      color: #d1fae5;
+      border: 1px solid rgba(110,231,183,0.35);
+      border-radius: 16px;
+      padding: 12px 14px;
+      box-shadow: var(--shadow);
+      opacity: 0;
+      transform: translateY(8px);
+      pointer-events: none;
+      transition: opacity 180ms ease, transform 180ms ease;
+      font-size: 13px;
+      z-index: 20;
+    }
+
+    .saved-toast.show {
+      opacity: 1;
+      transform: translateY(0);
+    }
+
+    @media (max-width: 900px) {
+      .page { padding: 16px; }
+
+      .header {
+        align-items: flex-start;
+      }
+
+      .mobile-settings-button {
+        display: inline-flex;
+      }
+
+      .app-grid {
+        display: grid;
+        grid-template-columns: 1fr;
+        grid-template-areas:
+          "settings"
+          "status"
+          "stage";
+      }
+
+      .settings-panel {
+        display: none;
+      }
+
+      body.settings-open .settings-panel {
+        display: block;
+      }
+
+      .stage-panel {
+        min-height: 520px;
+        padding-top: 56px;
+        justify-content: flex-start;
+      }
+
+      .status-panel {
+        padding: 16px;
+      }
+
+      .status-list {
+        grid-template-columns: 1fr 1fr;
+        gap: 0 12px;
+      }
+
+      .status-item {
+        flex-direction: column;
+        gap: 4px;
+        padding: 10px 0;
+      }
+
+      .status-item span:last-child {
+        text-align: left;
+      }
+    }
+
+    @media (max-width: 520px) {
+      .header {
+        flex-direction: column;
+      }
+
+      .mobile-settings-button {
+        width: 100%;
+        justify-content: center;
+      }
+
+      .status-list {
+        grid-template-columns: 1fr;
+      }
+
+      .control-row {
+        grid-template-columns: 1fr 74px;
+      }
+
+      .custom-meter {
+        grid-template-columns: 1fr auto 1fr;
+      }
+
+      .custom-meter .mini-button {
+        grid-column: 1 / -1;
+      }
+
+      .below-stage-info {
+        grid-template-columns: 1fr;
+      }
+
+      .transport button {
+        min-width: 68px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="page">
+    <header class="header">
+      <div class="title-block">
+        <h1>Gradual Metronome</h1>
+        <p>開始BPMから終了BPMまで、秒数または小節数に合わせて少しずつテンポアップします。</p>
+      </div>
+      <button class="mobile-settings-button" id="toggleSettings">設定を開く</button>
+    </header>
+
+    <main class="app-grid">
+      <section class="panel settings-panel" aria-label="設定">
+        <h2>設定</h2>
+
+        <div class="setting-group">
+          <div class="setting-label"><span>開始BPM</span><strong>10〜400</strong></div>
+          <div class="control-row">
+            <input id="startBpmRange" type="range" min="10" max="400" step="1" />
+            <input id="startBpm" type="number" min="10" max="400" step="1" />
+          </div>
+
+          <div class="setting-label"><span>終了BPM</span><strong>10〜400</strong></div>
+          <div class="control-row">
+            <input id="endBpmRange" type="range" min="10" max="400" step="1" />
+            <input id="endBpm" type="number" min="10" max="400" step="1" />
+          </div>
+
+          <div class="setting-label"><span>1回ごとに上げるBPM</span><strong>0〜30</strong></div>
+          <div class="control-row">
+            <input id="incrementRange" type="range" min="0" max="30" step="1" />
+            <input id="incrementBpm" type="number" min="0" max="30" step="1" />
+          </div>
+        </div>
+
+        <div class="setting-group" id="timeBlock">
+          <div class="toggle-row">
+            <label class="switch-label"><input id="timeMode" type="checkbox" /> 秒数ごとに上げる</label>
+          </div>
+          <div class="setting-label"><span>秒数</span><strong>10〜900秒</strong></div>
+          <div class="control-row">
+            <input id="timeIntervalRange" type="range" min="10" max="900" step="1" />
+            <input id="timeInterval" type="number" min="10" max="900" step="1" />
+          </div>
+        </div>
+
+        <div class="setting-group" id="barBlock">
+          <div class="toggle-row">
+            <label class="switch-label"><input id="barMode" type="checkbox" /> 小節ごとに上げる</label>
+          </div>
+          <div class="setting-label"><span>小節数</span><strong>5〜100小節</strong></div>
+          <div class="control-row">
+            <input id="barIntervalRange" type="range" min="5" max="100" step="1" />
+            <input id="barInterval" type="number" min="5" max="100" step="1" />
+          </div>
+        </div>
+
+        <div class="setting-group">
+          <div class="setting-label"><span>拍子</span><strong>デフォルト 4/4</strong></div>
+          <select id="meterSelect"></select>
+          <div class="hint">1拍目もアクセントなしで、すべて同じ音で鳴ります。</div>
+
+          <div class="setting-label" style="margin-top:14px;"><span>カスタム変拍子</span><strong>追加可能</strong></div>
+          <div class="custom-meter">
+            <input id="customNum" type="number" min="1" max="99" value="7" aria-label="分子" />
+            <span>/</span>
+            <input id="customDen" type="number" min="1" max="64" value="11" aria-label="分母" />
+            <button class="mini-button" id="addMeter" type="button">追加</button>
+          </div>
+        </div>
+
+        <div class="setting-group">
+          <div class="setting-label"><span>音量</span><strong><span id="volumeText">70</span>%</strong></div>
+          <input id="volume" type="range" min="0" max="100" step="1" />
+
+          <div class="setting-label" style="margin-top:14px;"><span>音の種類</span><strong>Web Audio</strong></div>
+          <select id="soundType">
+            <option value="click">Click</option>
+            <option value="wood">Wood</option>
+            <option value="beep">Beep</option>
+            <option value="soft">Soft</option>
+            <option value="digital">Digital</option>
+            <option value="noise">Noise Tick</option>
+            <option value="gentleTap">Gentle Tap</option>
+            <option value="warmTone">Warm Tone</option>
+            <option value="softBell">Soft Bell</option>
+            <option value="calmPulse">Calm Pulse</option>
+            <option value="softWood">Soft Wood</option>
+          </select>
+
+          <div class="setting-label" style="margin-top:14px;"><span>音源ファイルを追加</span><strong>.wav / .mp3</strong></div>
+          <input id="soundFileInput" class="file-input" type="file" accept=".wav,.mp3,audio/wav,audio/x-wav,audio/mpeg,audio/mp3" />
+          <div class="constraint-card">
+            <strong>追加できる音源の目安</strong>
+            <ul>
+              <li>形式：.wav / .mp3</li>
+              <li>容量：5MB以下</li>
+              <li>長さ：0.05〜1秒くらいの短い音推奨</li>
+              <li>長い音源も読み込める場合がありますが、高BPMでは音が重なります</li>
+              <li>保存：この端末・このブラウザ内に保存されます</li>
+            </ul>
+          </div>
+          <div class="hint">短いクリック音源がおすすめです。追加した音源はこのブラウザ内に保存され、音の種類から選べます。</div>
+          <div id="customSoundList" class="custom-sound-list" aria-live="polite"></div>
+        </div>
+
+        <div class="setting-group">
+          <div class="toggle-row">
+            <label class="switch-label"><input id="panEnabled" type="checkbox" /> 左右に振る</label>
+          </div>
+          <div class="setting-label"><span>振り方</span><strong>ステレオ</strong></div>
+          <select id="panMode">
+            <option value="alternate">拍ごとに左右交互</option>
+            <option value="sweep">左から右へ往復</option>
+            <option value="barAlternate">小節ごとに左右交互</option>
+            <option value="random">ランダムに左右</option>
+          </select>
+          <div class="setting-label" style="margin-top:14px;"><span>左右の強さ</span><strong><span id="panAmountText">70</span>%</strong></div>
+          <input id="panAmount" type="range" min="0" max="100" step="1" />
+          <div class="hint">スマホ本体スピーカーでは左右差が分かりにくい場合があります。イヤホン・ヘッドホン推奨です。</div>
+        </div>
+
+        <div class="setting-group">
+          <div class="setting-label"><span>終了BPM到達後</span><strong>維持時間</strong></div>
+          <select id="reachBehavior">
+            <option value="hold">無制限で維持する</option>
+            <option value="timedStop">指定秒数だけ維持して停止</option>
+          </select>
+          <div id="holdTimeBlock" style="margin-top:14px;">
+            <div class="setting-label"><span>維持する秒数</span><strong>10〜900秒</strong></div>
+            <div class="control-row">
+              <input id="holdSecondsRange" type="range" min="10" max="900" step="1" />
+              <input id="holdSeconds" type="number" min="10" max="900" step="1" />
+            </div>
+          </div>
+          <div class="hint">resetを押すと開始BPMに戻り、経過秒数・小節数・拍数も初期化されます。</div>
+        </div>
+      </section>
+
+      <section class="panel stage-panel" aria-label="メトロノーム">
+        <div class="bpm-label">Current BPM</div>
+        <div class="bpm-display" id="currentBpmDisplay">80</div>
+        <div class="meter-display" id="beatDisplay">4/4 ・ 停止中</div>
+        <div class="metronome-orb" id="orb" aria-hidden="true"></div>
+        <div class="transport">
+          <button id="playButton" type="button">▶</button>
+          <button id="stopButton" type="button">||</button>
+          <button id="resetButton" type="button">reset</button>
+        </div>
+        <div class="below-stage-info">
+          <div class="info-chip">
+            <div class="name">次の上昇まで</div>
+            <div class="value" id="nextUpDisplay">30秒</div>
+          </div>
+          <div class="info-chip">
+            <div class="name">現在の小節</div>
+            <div class="value" id="measureDisplay">0</div>
+          </div>
+        </div>
+        <div class="warning" id="warningBox"></div>
+      </section>
+
+      <aside class="panel status-panel" aria-label="現在の設定">
+        <h2>現在の設定</h2>
+        <div class="status-list">
+          <div class="status-item"><span>現在BPM</span><span id="sCurrentBpm">80</span></div>
+          <div class="status-item"><span>開始BPM</span><span id="sStartBpm">80</span></div>
+          <div class="status-item"><span>終了BPM</span><span id="sEndBpm">160</span></div>
+          <div class="status-item"><span>上昇幅</span><span id="sIncrement">+5 BPM</span></div>
+          <div class="status-item"><span>上昇条件</span><span id="sMode">30秒ごと</span></div>
+          <div class="status-item"><span>拍子</span><span id="sMeter">4/4</span></div>
+          <div class="status-item"><span>音量</span><span id="sVolume">70%</span></div>
+          <div class="status-item"><span>音</span><span id="sSound">Click</span></div>
+          <div class="status-item"><span>左右パン</span><span id="sPan">OFF</span></div>
+          <div class="status-item"><span>パンの強さ</span><span id="sPanAmount">-</span></div>
+          <div class="status-item"><span>終了後</span><span id="sReach">無制限で維持</span></div>
+          <div class="status-item"><span>停止まで</span><span id="sEndHoldRemain">-</span></div>
+          <div class="status-item"><span>残り秒数</span><span id="sRemainTime">30秒</span></div>
+          <div class="status-item"><span>残り小節</span><span id="sRemainBars">-</span></div>
+        </div>
+      </aside>
+    </main>
+  </div>
+
+  <div class="saved-toast" id="savedToast">設定を保存しました</div>
+
+  <script>
+    (() => {
+      const STORAGE_KEY = "gradual-metronome-settings-v1";
+      const BUILT_IN_METERS = [
+        { label: "通常拍子", values: ["2/4", "3/4", "4/4", "5/4", "6/8", "7/8", "9/8", "12/8"] },
+        { label: "変拍子", values: ["5/8", "11/8", "13/8", "7/11", "9/11", "11/16", "13/16"] }
+      ];
+      const DB_NAME = "gradual-metronome-audio-db";
+      const DB_VERSION = 1;
+      const SOUND_STORE = "sounds";
+      const MAX_CUSTOM_SOUND_BYTES = 5 * 1024 * 1024;
+      const BUILT_IN_SOUNDS = [
+        ["click", "Click"],
+        ["wood", "Wood"],
+        ["beep", "Beep"],
+        ["soft", "Soft"],
+        ["digital", "Digital"],
+        ["noise", "Noise Tick"],
+        ["gentleTap", "Gentle Tap"],
+        ["warmTone", "Warm Tone"],
+        ["softBell", "Soft Bell"],
+        ["calmPulse", "Calm Pulse"],
+        ["softWood", "Soft Wood"]
+      ];
+      const BUILT_IN_SOUND_KEYS = BUILT_IN_SOUNDS.map(([value]) => value);
+
+      const defaultSettings = {
+        startBpm: 80,
+        endBpm: 160,
+        incrementBpm: 5,
+        timeMode: true,
+        barMode: false,
+        timeInterval: 30,
+        barInterval: 8,
+        meter: "4/4",
+        customMeters: [],
+        volume: 70,
+        soundType: "click",
+        customSounds: [],
+        panEnabled: false,
+        panMode: "alternate",
+        panAmount: 70,
+        reachBehavior: "hold",
+        holdSeconds: 60
+      };
+
+      const $ = (id) => document.getElementById(id);
+
+      const els = {
+        startBpm: $("startBpm"), startBpmRange: $("startBpmRange"),
+        endBpm: $("endBpm"), endBpmRange: $("endBpmRange"),
+        incrementBpm: $("incrementBpm"), incrementRange: $("incrementRange"),
+        timeMode: $("timeMode"), barMode: $("barMode"),
+        timeBlock: $("timeBlock"), barBlock: $("barBlock"),
+        timeInterval: $("timeInterval"), timeIntervalRange: $("timeIntervalRange"),
+        barInterval: $("barInterval"), barIntervalRange: $("barIntervalRange"),
+        meterSelect: $("meterSelect"), customNum: $("customNum"), customDen: $("customDen"), addMeter: $("addMeter"),
+        volume: $("volume"), volumeText: $("volumeText"), soundType: $("soundType"),
+        soundFileInput: $("soundFileInput"), customSoundList: $("customSoundList"),
+        panEnabled: $("panEnabled"), panMode: $("panMode"), panAmount: $("panAmount"), panAmountText: $("panAmountText"),
+        reachBehavior: $("reachBehavior"), holdTimeBlock: $("holdTimeBlock"), holdSeconds: $("holdSeconds"), holdSecondsRange: $("holdSecondsRange"),
+        currentBpmDisplay: $("currentBpmDisplay"), beatDisplay: $("beatDisplay"), orb: $("orb"),
+        playButton: $("playButton"), stopButton: $("stopButton"), resetButton: $("resetButton"),
+        nextUpDisplay: $("nextUpDisplay"), measureDisplay: $("measureDisplay"), warningBox: $("warningBox"),
+        toggleSettings: $("toggleSettings"), savedToast: $("savedToast"),
+        sCurrentBpm: $("sCurrentBpm"), sStartBpm: $("sStartBpm"), sEndBpm: $("sEndBpm"), sIncrement: $("sIncrement"),
+        sMode: $("sMode"), sMeter: $("sMeter"), sVolume: $("sVolume"), sSound: $("sSound"),
+        sPan: $("sPan"), sPanAmount: $("sPanAmount"), sReach: $("sReach"), sEndHoldRemain: $("sEndHoldRemain"),
+        sRemainTime: $("sRemainTime"), sRemainBars: $("sRemainBars")
+      };
+
+      let settings = loadSettings();
+      let audioCtx = null;
+      let schedulerTimer = null;
+      let uiTimer = null;
+      let isPlaying = false;
+      let currentBpm = settings.startBpm;
+      let nextNoteTime = 0;
+      let currentBeatIndex = 0;
+      let measureCount = 0;
+      let barsSinceIncrease = 0;
+      let nextIncreaseAudioTime = null;
+      let endReachedAudioTime = null;
+      let endStopAudioTime = null;
+      let lastScheduledBeatTime = 0;
+      let saveTimer = null;
+      let audioDb = null;
+      const customSoundBuffers = new Map();
+
+      function loadSettings() {
+        try {
+          const stored = JSON.parse(localStorage.getItem(STORAGE_KEY));
+          if (!stored || typeof stored !== "object") return { ...defaultSettings };
+          return normalizeSettings({ ...defaultSettings, ...stored });
+        } catch (_) {
+          return { ...defaultSettings };
+        }
+      }
+
+      function normalizeSettings(raw) {
+        const s = { ...raw };
+        s.startBpm = clampInt(s.startBpm, 10, 400, defaultSettings.startBpm);
+        s.endBpm = clampInt(s.endBpm, 10, 400, defaultSettings.endBpm);
+        s.incrementBpm = clampInt(s.incrementBpm, 0, 30, defaultSettings.incrementBpm);
+        s.timeInterval = clampInt(s.timeInterval, 10, 900, defaultSettings.timeInterval);
+        s.barInterval = clampInt(s.barInterval, 5, 100, defaultSettings.barInterval);
+        s.volume = clampInt(s.volume, 0, 100, defaultSettings.volume);
+        s.customMeters = Array.isArray(s.customMeters) ? [...new Set(s.customMeters.filter(isValidMeter))] : [];
+        if (!isValidMeter(s.meter)) s.meter = "4/4";
+        if (s.timeMode && s.barMode) s.barMode = false;
+        if (!s.timeMode && !s.barMode) s.timeMode = true;
+        s.customSounds = Array.isArray(s.customSounds)
+          ? s.customSounds.filter(item => item && typeof item.id === "string" && typeof item.name === "string").map(item => ({
+              id: item.id,
+              name: item.name.slice(0, 80),
+              type: item.type || "audio",
+              size: Number(item.size) || 0,
+              addedAt: item.addedAt || Date.now()
+            }))
+          : [];
+        if (!isBuiltInSound(s.soundType) && !isCustomSoundValue(s.soundType, s.customSounds)) s.soundType = "click";
+        s.panEnabled = Boolean(s.panEnabled);
+        if (!["alternate", "sweep", "barAlternate", "random"].includes(s.panMode)) s.panMode = "alternate";
+        s.panAmount = clampInt(s.panAmount, 0, 100, defaultSettings.panAmount);
+        if (s.reachBehavior === "stop") s.reachBehavior = "timedStop";
+        if (!["hold", "timedStop"].includes(s.reachBehavior)) s.reachBehavior = "hold";
+        s.holdSeconds = clampInt(s.holdSeconds, 10, 900, defaultSettings.holdSeconds);
+        return s;
+      }
+
+      function clampInt(value, min, max, fallback) {
+        const n = Number.parseInt(value, 10);
+        if (Number.isNaN(n)) return fallback;
+        return Math.min(max, Math.max(min, n));
+      }
+
+      function isValidMeter(value) {
+        if (typeof value !== "string") return false;
+        const match = value.match(/^(\d{1,2})\/(\d{1,2})$/);
+        if (!match) return false;
+        const numerator = Number(match[1]);
+        const denominator = Number(match[2]);
+        return numerator >= 1 && numerator <= 99 && denominator >= 1 && denominator <= 64;
+      }
+
+      function getMeterParts() {
+        const [num, den] = settings.meter.split("/").map(Number);
+        return { numerator: num || 4, denominator: den || 4 };
+      }
+
+      function renderMeterOptions() {
+        els.meterSelect.innerHTML = "";
+        BUILT_IN_METERS.forEach(group => {
+          const optGroup = document.createElement("optgroup");
+          optGroup.label = group.label;
+          group.values.forEach(value => {
+            const option = document.createElement("option");
+            option.value = value;
+            option.textContent = value;
+            optGroup.appendChild(option);
+          });
+          els.meterSelect.appendChild(optGroup);
+        });
+
+        if (settings.customMeters.length > 0) {
+          const customGroup = document.createElement("optgroup");
+          customGroup.label = "カスタム";
+          settings.customMeters.forEach(value => {
+            const option = document.createElement("option");
+            option.value = value;
+            option.textContent = value;
+            customGroup.appendChild(option);
+          });
+          els.meterSelect.appendChild(customGroup);
+        }
+
+        if (![...els.meterSelect.options].some(o => o.value === settings.meter)) {
+          const option = document.createElement("option");
+          option.value = settings.meter;
+          option.textContent = settings.meter;
+          els.meterSelect.appendChild(option);
+        }
+        els.meterSelect.value = settings.meter;
+      }
+
+      function setLinkedNumber(key, value) {
+        settings[key] = value;
+        if (key === "startBpm") {
+          els.startBpm.value = value;
+          els.startBpmRange.value = value;
+          if (!isPlaying) currentBpm = value;
+        }
+        if (key === "endBpm") {
+          els.endBpm.value = value;
+          els.endBpmRange.value = value;
+        }
+        if (key === "incrementBpm") {
+          els.incrementBpm.value = value;
+          els.incrementRange.value = value;
+        }
+        if (key === "timeInterval") {
+          els.timeInterval.value = value;
+          els.timeIntervalRange.value = value;
+        }
+        if (key === "barInterval") {
+          els.barInterval.value = value;
+          els.barIntervalRange.value = value;
+        }
+        if (key === "holdSeconds") {
+          els.holdSeconds.value = value;
+          els.holdSecondsRange.value = value;
+        }
+      }
+
+      function syncControlsFromSettings() {
+        renderMeterOptions();
+        renderSoundOptions();
+        setLinkedNumber("startBpm", settings.startBpm);
+        setLinkedNumber("endBpm", settings.endBpm);
+        setLinkedNumber("incrementBpm", settings.incrementBpm);
+        setLinkedNumber("timeInterval", settings.timeInterval);
+        setLinkedNumber("barInterval", settings.barInterval);
+        setLinkedNumber("holdSeconds", settings.holdSeconds);
+        els.timeMode.checked = settings.timeMode;
+        els.barMode.checked = settings.barMode;
+        els.volume.value = settings.volume;
+        els.volumeText.textContent = settings.volume;
+        els.panAmountText.textContent = settings.panAmount;
+        if ([...els.soundType.options].some(option => option.value === settings.soundType)) {
+          els.soundType.value = settings.soundType;
+        } else {
+          settings.soundType = "click";
+          els.soundType.value = "click";
+        }
+        els.panEnabled.checked = settings.panEnabled;
+        els.panMode.value = settings.panMode;
+        els.panAmount.value = settings.panAmount;
+        els.panAmountText.textContent = settings.panAmount;
+        els.reachBehavior.value = settings.reachBehavior;
+        updateDisabledModeBlocks();
+        updateReachHoldBlock();
+        updateDisplay();
+      }
+
+      function updateDisabledModeBlocks() {
+        els.timeBlock.classList.toggle("disabled-block", settings.barMode);
+        els.barBlock.classList.toggle("disabled-block", settings.timeMode);
+      }
+
+      function updateReachHoldBlock() {
+        els.holdTimeBlock.classList.toggle("disabled-block", settings.reachBehavior !== "timedStop");
+      }
+
+      function setMode(mode) {
+        if (mode === "time") {
+          settings.timeMode = true;
+          settings.barMode = false;
+        } else if (mode === "bar") {
+          settings.timeMode = false;
+          settings.barMode = true;
+        } else {
+          settings.timeMode = false;
+          settings.barMode = false;
+        }
+        els.timeMode.checked = settings.timeMode;
+        els.barMode.checked = settings.barMode;
+        updateDisabledModeBlocks();
+        resetProgressCounters(false);
+        saveSoon();
+        updateDisplay();
+      }
+
+      function resetProgressCounters(resetBpm = true) {
+        if (resetBpm) currentBpm = settings.startBpm;
+        currentBeatIndex = 0;
+        measureCount = 0;
+        barsSinceIncrease = 0;
+        if (audioCtx && isPlaying) nextIncreaseAudioTime = audioCtx.currentTime + settings.timeInterval;
+        else nextIncreaseAudioTime = null;
+        endReachedAudioTime = null;
+        endStopAudioTime = null;
+      }
+
+      function getModeText() {
+        if (settings.timeMode) return `${settings.timeInterval}秒ごと`;
+        if (settings.barMode) return `${settings.barInterval}小節ごと`;
+        return "固定BPM";
+      }
+
+      function getSoundLabel() {
+        const builtIn = BUILT_IN_SOUNDS.find(([value]) => value === settings.soundType);
+        if (builtIn) return builtIn[1];
+        if (settings.soundType.startsWith("custom:")) {
+          const meta = getCustomSoundMeta(settings.soundType.slice(7));
+          return meta ? `追加: ${meta.name}` : "追加音源";
+        }
+        return "Click";
+      }
+
+      function getPanModeLabel() {
+        if (!settings.panEnabled) return "OFF";
+        return {
+          alternate: "拍ごとに左右交互",
+          sweep: "左から右へ往復",
+          barAlternate: "小節ごとに左右交互",
+          random: "ランダムに左右"
+        }[settings.panMode] || "拍ごとに左右交互";
+      }
+
+      function getReachLabel() {
+        if (settings.reachBehavior === "timedStop") return `${settings.holdSeconds}秒維持して停止`;
+        return "無制限で維持";
+      }
+
+      function markEndReached(reachTime = null) {
+        if (!audioCtx || !isAtEnd()) return;
+        const baseTime = reachTime ?? audioCtx.currentTime;
+        if (endReachedAudioTime === null) endReachedAudioTime = baseTime;
+        if (settings.reachBehavior === "timedStop") {
+          endStopAudioTime = endReachedAudioTime + settings.holdSeconds;
+        } else {
+          endStopAudioTime = null;
+        }
+      }
+
+      function getEndHoldRemaining() {
+        if (settings.reachBehavior !== "timedStop") return "-";
+        if (!isAtEnd()) return `${settings.holdSeconds}秒`;
+        if (!isPlaying || !audioCtx || endStopAudioTime === null) return "-";
+        return `${Math.max(0, Math.ceil(endStopAudioTime - audioCtx.currentTime))}秒`;
+      }
+
+      function checkTimedEndStop() {
+        if (!isPlaying || !audioCtx) return;
+        if (settings.reachBehavior === "timedStop" && endStopAudioTime !== null && audioCtx.currentTime >= endStopAudioTime) {
+          stopPlayback(true);
+        }
+      }
+
+      function isAtEnd() {
+        return currentBpm >= settings.endBpm;
+      }
+
+      function getRemainingSeconds() {
+        if (!settings.timeMode) return "-";
+        if (isAtEnd()) return "到達済み";
+        if (!isPlaying || !audioCtx || nextIncreaseAudioTime === null) return `${settings.timeInterval}秒`;
+        return `${Math.max(0, Math.ceil(nextIncreaseAudioTime - audioCtx.currentTime))}秒`;
+      }
+
+      function getRemainingBars() {
+        if (!settings.barMode) return "-";
+        if (isAtEnd()) return "到達済み";
+        return `${Math.max(0, settings.barInterval - barsSinceIncrease)}小節`;
+      }
+
+      function validateSettings() {
+        const warnings = [];
+        if (settings.startBpm > settings.endBpm) {
+          warnings.push("開始BPMが終了BPMより大きいです。テンポアップ練習として使う場合は、開始BPMを終了BPM以下にしてください。");
+        }
+        if (settings.incrementBpm === 0 && settings.startBpm < settings.endBpm) {
+          warnings.push("上昇BPMが0なので、BPMは上がりません。固定BPMとして使う場合はこのままでOKです。");
+        }
+        els.warningBox.innerHTML = warnings.join("<br>");
+        els.warningBox.classList.toggle("show", warnings.length > 0);
+        return warnings.length === 0 || (settings.incrementBpm === 0 && settings.startBpm < settings.endBpm);
+      }
+
+      function updateDisplay() {
+        const { numerator, denominator } = getMeterParts();
+        const beatNumber = isPlaying ? currentBeatIndex + 1 : 1;
+        const remainSeconds = getRemainingSeconds();
+        const remainBars = getRemainingBars();
+        const endHoldRemain = getEndHoldRemaining();
+        const nextUp = isAtEnd() && settings.reachBehavior === "timedStop" && isPlaying
+          ? `終了BPM維持中：${endHoldRemain}`
+          : settings.timeMode ? remainSeconds : settings.barMode ? remainBars : "固定";
+
+        els.currentBpmDisplay.textContent = Math.round(currentBpm);
+        els.beatDisplay.textContent = isPlaying ? `${settings.meter} ・ ${beatNumber}/${numerator}拍` : `${settings.meter} ・ 停止中`;
+        els.measureDisplay.textContent = `${measureCount}`;
+        els.nextUpDisplay.textContent = nextUp;
+
+        els.sCurrentBpm.textContent = Math.round(currentBpm);
+        els.sStartBpm.textContent = settings.startBpm;
+        els.sEndBpm.textContent = settings.endBpm;
+        els.sIncrement.textContent = `+${settings.incrementBpm} BPM`;
+        els.sMode.textContent = getModeText();
+        els.sMeter.textContent = settings.meter;
+        els.sVolume.textContent = `${settings.volume}%`;
+        els.sSound.textContent = getSoundLabel();
+        els.sPan.textContent = getPanModeLabel();
+        els.sPanAmount.textContent = settings.panEnabled ? `${settings.panAmount}%` : "-";
+        els.sReach.textContent = getReachLabel();
+        els.sEndHoldRemain.textContent = endHoldRemain;
+        els.sRemainTime.textContent = remainSeconds;
+        els.sRemainBars.textContent = remainBars;
+        els.volumeText.textContent = settings.volume;
+        validateSettings();
+      }
+
+      function isBuiltInSound(value) {
+        return BUILT_IN_SOUND_KEYS.includes(value);
+      }
+
+      function isCustomSoundValue(value, list = settings.customSounds) {
+        if (typeof value !== "string" || !value.startsWith("custom:")) return false;
+        const id = value.slice(7);
+        return list.some(item => item.id === id);
+      }
+
+      function getCustomSoundMeta(id) {
+        return settings.customSounds.find(item => item.id === id) || null;
+      }
+
+      function createCustomSoundId() {
+        return `sound-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+      }
+
+      function formatBytes(bytes) {
+        if (!bytes) return "サイズ不明";
+        if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)}KB`;
+        return `${(bytes / 1024 / 1024).toFixed(1)}MB`;
+      }
+
+      function renderSoundOptions() {
+        const currentValue = settings.soundType;
+        els.soundType.innerHTML = "";
+        const builtInGroup = document.createElement("optgroup");
+        builtInGroup.label = "内蔵音源";
+        BUILT_IN_SOUNDS.forEach(([value, label]) => {
+          const option = document.createElement("option");
+          option.value = value;
+          option.textContent = label;
+          builtInGroup.appendChild(option);
+        });
+        els.soundType.appendChild(builtInGroup);
+
+        if (settings.customSounds.length > 0) {
+          const customGroup = document.createElement("optgroup");
+          customGroup.label = "追加した音源";
+          settings.customSounds.forEach(item => {
+            const option = document.createElement("option");
+            option.value = `custom:${item.id}`;
+            option.textContent = item.name;
+            customGroup.appendChild(option);
+          });
+          els.soundType.appendChild(customGroup);
+        }
+
+        els.soundType.value = isCustomSoundValue(currentValue) || isBuiltInSound(currentValue) ? currentValue : "click";
+        if (!els.soundType.value) els.soundType.value = "click";
+        settings.soundType = els.soundType.value;
+        renderCustomSoundList();
+      }
+
+      function renderCustomSoundList() {
+        els.customSoundList.innerHTML = "";
+        if (settings.customSounds.length === 0) {
+          const empty = document.createElement("div");
+          empty.className = "hint";
+          empty.textContent = "追加音源はまだありません。";
+          els.customSoundList.appendChild(empty);
+          return;
+        }
+        settings.customSounds.forEach(item => {
+          const row = document.createElement("div");
+          row.className = "custom-sound-item";
+          const label = document.createElement("div");
+          label.textContent = item.name;
+          const small = document.createElement("small");
+          small.textContent = formatBytes(item.size);
+          label.appendChild(small);
+          const del = document.createElement("button");
+          del.type = "button";
+          del.className = "delete-sound-button";
+          del.textContent = "削除";
+          del.addEventListener("click", () => removeCustomSound(item.id));
+          row.appendChild(label);
+          row.appendChild(del);
+          els.customSoundList.appendChild(row);
+        });
+      }
+
+      function openAudioDb() {
+        if (!window.indexedDB) return Promise.reject(new Error("IndexedDB is not available"));
+        if (audioDb) return Promise.resolve(audioDb);
+        return new Promise((resolve, reject) => {
+          const request = indexedDB.open(DB_NAME, DB_VERSION);
+          request.onupgradeneeded = () => {
+            const db = request.result;
+            if (!db.objectStoreNames.contains(SOUND_STORE)) db.createObjectStore(SOUND_STORE, { keyPath: "id" });
+          };
+          request.onsuccess = () => {
+            audioDb = request.result;
+            resolve(audioDb);
+          };
+          request.onerror = () => reject(request.error || new Error("IndexedDB open failed"));
+        });
+      }
+
+      async function storeCustomSoundBlob(id, blob) {
+        const db = await openAudioDb();
+        return new Promise((resolve, reject) => {
+          const tx = db.transaction(SOUND_STORE, "readwrite");
+          tx.objectStore(SOUND_STORE).put({ id, blob });
+          tx.oncomplete = () => resolve();
+          tx.onerror = () => reject(tx.error || new Error("音源の保存に失敗しました"));
+        });
+      }
+
+      async function getCustomSoundBlob(id) {
+        const db = await openAudioDb();
+        return new Promise((resolve, reject) => {
+          const tx = db.transaction(SOUND_STORE, "readonly");
+          const request = tx.objectStore(SOUND_STORE).get(id);
+          request.onsuccess = () => resolve(request.result ? request.result.blob : null);
+          request.onerror = () => reject(request.error || new Error("音源の読み込みに失敗しました"));
+        });
+      }
+
+      async function deleteCustomSoundBlob(id) {
+        try {
+          const db = await openAudioDb();
+          await new Promise((resolve, reject) => {
+            const tx = db.transaction(SOUND_STORE, "readwrite");
+            tx.objectStore(SOUND_STORE).delete(id);
+            tx.oncomplete = () => resolve();
+            tx.onerror = () => reject(tx.error || new Error("音源の削除に失敗しました"));
+          });
+        } catch (_) {
+          // メタ情報だけでも削除できるようにします。
+        }
+      }
+
+      async function decodeAudioBlob(blob) {
+        initAudioContext();
+        const arrayBuffer = await blob.arrayBuffer();
+        return await audioCtx.decodeAudioData(arrayBuffer.slice(0));
+      }
+
+      async function ensureCustomSoundLoaded(id) {
+        if (customSoundBuffers.has(id)) return customSoundBuffers.get(id);
+        const blob = await getCustomSoundBlob(id);
+        if (!blob) throw new Error("音源ファイルが見つかりません");
+        const buffer = await decodeAudioBlob(blob);
+        customSoundBuffers.set(id, buffer);
+        return buffer;
+      }
+
+      async function ensureSelectedCustomSoundLoaded() {
+        if (!settings.soundType.startsWith("custom:")) return true;
+        const id = settings.soundType.slice(7);
+        try {
+          await ensureCustomSoundLoaded(id);
+          return true;
+        } catch (error) {
+          alert("追加音源を読み込めませんでした。内蔵音源 Click に戻します。");
+          settings.soundType = "click";
+          renderSoundOptions();
+          saveSoon();
+          updateDisplay();
+          return false;
+        }
+      }
+
+      async function addCustomSoundFromFile(file) {
+        if (!file) return;
+        const lowerName = file.name.toLowerCase();
+        const isSupported = lowerName.endsWith(".wav") || lowerName.endsWith(".mp3") || ["audio/wav", "audio/x-wav", "audio/mpeg", "audio/mp3"].includes(file.type);
+        if (!isSupported) {
+          alert(".wav または .mp3 の音源ファイルを選んでください。");
+          return;
+        }
+        if (file.size > MAX_CUSTOM_SOUND_BYTES) {
+          alert("音源ファイルは5MB以下にしてください。0.05〜1秒くらいの短いクリック音源がおすすめです。");
+          return;
+        }
+        try {
+          const id = createCustomSoundId();
+          await storeCustomSoundBlob(id, file);
+          try {
+            const buffer = await decodeAudioBlob(file);
+            customSoundBuffers.set(id, buffer);
+          } catch (_) {
+            // 一部ブラウザでは再生開始時に再デコードします。
+          }
+          const cleanName = file.name.replace(/\.(wav|mp3)$/i, "").slice(0, 80) || "Custom Sound";
+          settings.customSounds.push({ id, name: cleanName, type: file.type || "audio", size: file.size, addedAt: Date.now() });
+          settings.soundType = `custom:${id}`;
+          renderSoundOptions();
+          saveSoon(true);
+          updateDisplay();
+          els.soundFileInput.value = "";
+        } catch (error) {
+          alert("音源ファイルを追加できませんでした。ブラウザの保存容量やファイル形式を確認してください。");
+        }
+      }
+
+      async function removeCustomSound(id) {
+        settings.customSounds = settings.customSounds.filter(item => item.id !== id);
+        customSoundBuffers.delete(id);
+        await deleteCustomSoundBlob(id);
+        if (settings.soundType === `custom:${id}`) settings.soundType = "click";
+        renderSoundOptions();
+        saveSoon(true);
+        updateDisplay();
+      }
+
+      function saveSoon(showToast = false) {
+        clearTimeout(saveTimer);
+        saveTimer = setTimeout(() => {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(settings));
+          if (showToast) showSavedToast();
+        }, 120);
+      }
+
+      function showSavedToast() {
+        els.savedToast.classList.add("show");
+        setTimeout(() => els.savedToast.classList.remove("show"), 1000);
+      }
+
+      function initAudioContext() {
+        if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        if (audioCtx.state === "suspended") audioCtx.resume();
+      }
+
+      function getPanValueForCurrentBeat() {
+        if (!settings.panEnabled || settings.panAmount <= 0) return 0;
+        const amount = settings.panAmount / 100;
+        const { numerator } = getMeterParts();
+        if (settings.panMode === "alternate") {
+          return (currentBeatIndex % 2 === 0 ? -1 : 1) * amount;
+        }
+        if (settings.panMode === "sweep") {
+          if (numerator <= 1) return 0;
+          const position = currentBeatIndex / Math.max(1, numerator - 1);
+          return ((position * 2) - 1) * amount;
+        }
+        if (settings.panMode === "barAlternate") {
+          return (measureCount % 2 === 0 ? -1 : 1) * amount;
+        }
+        if (settings.panMode === "random") {
+          return (Math.random() * 2 - 1) * amount;
+        }
+        return 0;
+      }
+
+      function connectWithPan(sourceNode, gainNode, time) {
+        const panValue = getPanValueForCurrentBeat();
+        sourceNode.connect(gainNode);
+        if (typeof audioCtx.createStereoPanner === "function") {
+          const panner = audioCtx.createStereoPanner();
+          panner.pan.setValueAtTime(panValue, time);
+          gainNode.connect(panner).connect(audioCtx.destination);
+        } else {
+          gainNode.connect(audioCtx.destination);
+        }
+      }
+
+      function scheduleClick(time) {
+        if (!audioCtx || settings.volume <= 0) return;
+        if (settings.soundType.startsWith("custom:")) {
+          scheduleCustomSound(time, settings.soundType.slice(7));
+          return;
+        }
+        if (settings.soundType === "noise") {
+          scheduleNoise(time);
+          return;
+        }
+
+        const profile = {
+          click: { type: "square", freq: 1150, duration: 0.035, gain: 0.38 },
+          wood: { type: "triangle", freq: 760, duration: 0.065, gain: 0.46 },
+          beep: { type: "sine", freq: 880, duration: 0.075, gain: 0.34 },
+          soft: { type: "sine", freq: 560, duration: 0.09, gain: 0.23 },
+          digital: { type: "sawtooth", freq: 1320, duration: 0.04, gain: 0.26 },
+          gentleTap: { type: "sine", freq: 420, duration: 0.075, gain: 0.20 },
+          warmTone: { type: "sine", freq: 360, duration: 0.12, gain: 0.20 },
+          softBell: { type: "triangle", freq: 660, duration: 0.16, gain: 0.18 },
+          calmPulse: { type: "sine", freq: 300, duration: 0.14, gain: 0.18 },
+          softWood: { type: "triangle", freq: 520, duration: 0.08, gain: 0.26 }
+        }[settings.soundType] || { type: "square", freq: 1150, duration: 0.035, gain: 0.38 };
+
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = profile.type;
+        osc.frequency.setValueAtTime(profile.freq, time);
+        if (settings.soundType === "softBell") {
+          osc.frequency.exponentialRampToValueAtTime(Math.max(80, profile.freq * 0.72), time + profile.duration);
+        }
+        gain.gain.setValueAtTime(0.0001, time);
+        gain.gain.exponentialRampToValueAtTime(profile.gain * (settings.volume / 100), time + 0.006);
+        gain.gain.exponentialRampToValueAtTime(0.0001, time + profile.duration);
+        connectWithPan(osc, gain, time);
+        osc.start(time);
+        osc.stop(time + profile.duration + 0.02);
+      }
+
+      function scheduleCustomSound(time, id) {
+        const buffer = customSoundBuffers.get(id);
+        if (!buffer) {
+          scheduleClickFallback(time);
+          return;
+        }
+        const source = audioCtx.createBufferSource();
+        source.buffer = buffer;
+        const gain = audioCtx.createGain();
+        const maxDuration = Math.min(buffer.duration || 0.1, 2.0);
+        gain.gain.setValueAtTime(0.0001, time);
+        gain.gain.exponentialRampToValueAtTime(0.95 * (settings.volume / 100), time + 0.004);
+        gain.gain.setValueAtTime(0.95 * (settings.volume / 100), Math.max(time + 0.006, time + maxDuration - 0.025));
+        gain.gain.exponentialRampToValueAtTime(0.0001, time + maxDuration);
+        connectWithPan(source, gain, time);
+        source.start(time);
+        source.stop(time + maxDuration + 0.02);
+      }
+
+      function scheduleClickFallback(time) {
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = "square";
+        osc.frequency.setValueAtTime(1150, time);
+        gain.gain.setValueAtTime(0.0001, time);
+        gain.gain.exponentialRampToValueAtTime(0.20 * (settings.volume / 100), time + 0.006);
+        gain.gain.exponentialRampToValueAtTime(0.0001, time + 0.035);
+        connectWithPan(osc, gain, time);
+        osc.start(time);
+        osc.stop(time + 0.055);
+      }
+
+      function scheduleNoise(time) {
+        const duration = 0.035;
+        const bufferSize = Math.max(1, Math.floor(audioCtx.sampleRate * duration));
+        const buffer = audioCtx.createBuffer(1, bufferSize, audioCtx.sampleRate);
+        const data = buffer.getChannelData(0);
+        for (let i = 0; i < bufferSize; i++) data[i] = (Math.random() * 2 - 1) * (1 - i / bufferSize);
+        const source = audioCtx.createBufferSource();
+        const gain = audioCtx.createGain();
+        const filter = audioCtx.createBiquadFilter();
+        filter.type = "highpass";
+        filter.frequency.value = 1800;
+        gain.gain.setValueAtTime(0.34 * (settings.volume / 100), time);
+        gain.gain.exponentialRampToValueAtTime(0.0001, time + duration);
+        source.buffer = buffer;
+        source.connect(filter);
+        connectWithPan(filter, gain, time);
+        source.start(time);
+        source.stop(time + duration);
+      }
+
+      function pulseVisual(delayMs = 0) {
+        window.setTimeout(() => {
+          els.orb.classList.add("pulse");
+          window.setTimeout(() => els.orb.classList.remove("pulse"), 90);
+        }, Math.max(0, delayMs));
+      }
+
+      function scheduler() {
+        if (!isPlaying || !audioCtx) return;
+        checkTimedEndStop();
+        if (!isPlaying) return;
+        const lookAhead = 0.12;
+        while (nextNoteTime < audioCtx.currentTime + lookAhead) {
+          if (settings.timeMode && settings.incrementBpm > 0 && !isAtEnd() && nextIncreaseAudioTime !== null && nextNoteTime >= nextIncreaseAudioTime) {
+            applyBpmIncrease(nextNoteTime);
+            nextIncreaseAudioTime += settings.timeInterval;
+            if (!isPlaying) break;
+          }
+
+          scheduleClick(nextNoteTime);
+          const visualDelay = (nextNoteTime - audioCtx.currentTime) * 1000;
+          pulseVisual(visualDelay);
+          lastScheduledBeatTime = nextNoteTime;
+          advanceBeat();
+        }
+        updateDisplay();
+      }
+
+      function advanceBeat() {
+        const { numerator } = getMeterParts();
+        const secondsPerBeat = 60.0 / Math.max(1, currentBpm);
+        nextNoteTime += secondsPerBeat;
+        currentBeatIndex++;
+
+        if (currentBeatIndex >= numerator) {
+          currentBeatIndex = 0;
+          measureCount++;
+          if (settings.barMode && settings.incrementBpm > 0 && !isAtEnd()) {
+            barsSinceIncrease++;
+            if (barsSinceIncrease >= settings.barInterval) {
+              barsSinceIncrease = 0;
+              applyBpmIncrease(nextNoteTime);
+            }
+          }
+        }
+      }
+
+      function applyBpmIncrease(reachTime = null) {
+        if (settings.incrementBpm <= 0) return;
+        if (currentBpm >= settings.endBpm) return;
+        currentBpm = Math.min(settings.endBpm, currentBpm + settings.incrementBpm);
+        if (currentBpm >= settings.endBpm) markEndReached(reachTime);
+        updateDisplay();
+      }
+
+      async function play() {
+        settings = normalizeSettings(settings);
+        syncControlsFromSettings();
+        if (settings.startBpm > settings.endBpm) {
+          updateDisplay();
+          return;
+        }
+        initAudioContext();
+        if (isPlaying) return;
+        await ensureSelectedCustomSoundLoaded();
+        if (isPlaying) return;
+        isPlaying = true;
+        if (currentBpm < settings.startBpm || currentBpm > settings.endBpm) currentBpm = settings.startBpm;
+        nextNoteTime = audioCtx.currentTime + 0.06;
+        nextIncreaseAudioTime = audioCtx.currentTime + settings.timeInterval;
+        endReachedAudioTime = null;
+        endStopAudioTime = null;
+        if (isAtEnd()) markEndReached(audioCtx.currentTime);
+        lastScheduledBeatTime = nextNoteTime;
+        schedulerTimer = window.setInterval(scheduler, 25);
+        uiTimer = window.setInterval(updateDisplay, 200);
+        scheduler();
+        updateDisplay();
+      }
+
+      function stopPlayback(keepBpm = true) {
+        isPlaying = false;
+        clearInterval(schedulerTimer);
+        clearInterval(uiTimer);
+        schedulerTimer = null;
+        uiTimer = null;
+        if (!keepBpm) currentBpm = settings.startBpm;
+        nextIncreaseAudioTime = null;
+        endReachedAudioTime = null;
+        endStopAudioTime = null;
+        updateDisplay();
+      }
+
+      function reset() {
+        stopPlayback(false);
+        resetProgressCounters(true);
+        updateDisplay();
+      }
+
+      function bindLinkedControls(numberEl, rangeEl, key, min, max) {
+        const handler = (source) => {
+          const value = clampInt(source.value, min, max, settings[key]);
+          setLinkedNumber(key, value);
+          if (key === "startBpm" && !isPlaying) currentBpm = value;
+          if (key === "holdSeconds" && isPlaying && isAtEnd()) markEndReached(endReachedAudioTime ?? (audioCtx ? audioCtx.currentTime : null));
+          saveSoon();
+          updateDisplay();
+        };
+        numberEl.addEventListener("input", () => handler(numberEl));
+        numberEl.addEventListener("change", () => handler(numberEl));
+        rangeEl.addEventListener("input", () => handler(rangeEl));
+      }
+
+      function bindEvents() {
+        bindLinkedControls(els.startBpm, els.startBpmRange, "startBpm", 10, 400);
+        bindLinkedControls(els.endBpm, els.endBpmRange, "endBpm", 10, 400);
+        bindLinkedControls(els.incrementBpm, els.incrementRange, "incrementBpm", 0, 30);
+        bindLinkedControls(els.timeInterval, els.timeIntervalRange, "timeInterval", 10, 900);
+        bindLinkedControls(els.barInterval, els.barIntervalRange, "barInterval", 5, 100);
+        bindLinkedControls(els.holdSeconds, els.holdSecondsRange, "holdSeconds", 10, 900);
+
+        els.timeMode.addEventListener("change", () => setMode(els.timeMode.checked ? "time" : "none"));
+        els.barMode.addEventListener("change", () => setMode(els.barMode.checked ? "bar" : "none"));
+
+        els.meterSelect.addEventListener("change", () => {
+          settings.meter = els.meterSelect.value;
+          currentBeatIndex = 0;
+          saveSoon();
+          updateDisplay();
+        });
+
+        els.addMeter.addEventListener("click", () => {
+          const numerator = clampInt(els.customNum.value, 1, 99, 7);
+          const denominator = clampInt(els.customDen.value, 1, 64, 11);
+          const value = `${numerator}/${denominator}`;
+          if (!settings.customMeters.includes(value)) settings.customMeters.push(value);
+          settings.meter = value;
+          renderMeterOptions();
+          saveSoon(true);
+          updateDisplay();
+        });
+
+        els.volume.addEventListener("input", () => {
+          settings.volume = clampInt(els.volume.value, 0, 100, settings.volume);
+          els.volumeText.textContent = settings.volume;
+          saveSoon();
+          updateDisplay();
+        });
+
+        els.soundType.addEventListener("change", () => {
+          settings.soundType = els.soundType.value;
+          saveSoon();
+          updateDisplay();
+        });
+
+        els.soundFileInput.addEventListener("change", () => {
+          const file = els.soundFileInput.files && els.soundFileInput.files[0];
+          addCustomSoundFromFile(file);
+        });
+
+        els.panEnabled.addEventListener("change", () => {
+          settings.panEnabled = els.panEnabled.checked;
+          saveSoon();
+          updateDisplay();
+        });
+
+        els.panMode.addEventListener("change", () => {
+          settings.panMode = els.panMode.value;
+          saveSoon();
+          updateDisplay();
+        });
+
+        els.panAmount.addEventListener("input", () => {
+          settings.panAmount = clampInt(els.panAmount.value, 0, 100, settings.panAmount);
+          els.panAmountText.textContent = settings.panAmount;
+          saveSoon();
+          updateDisplay();
+        });
+
+        els.reachBehavior.addEventListener("change", () => {
+          settings.reachBehavior = els.reachBehavior.value;
+          updateReachHoldBlock();
+          if (isPlaying && isAtEnd()) {
+            endReachedAudioTime = audioCtx ? audioCtx.currentTime : null;
+            markEndReached(endReachedAudioTime);
+          } else {
+            endReachedAudioTime = null;
+            endStopAudioTime = null;
+          }
+          saveSoon();
+          updateDisplay();
+        });
+
+        els.playButton.addEventListener("click", play);
+        els.stopButton.addEventListener("click", () => stopPlayback(true));
+        els.resetButton.addEventListener("click", reset);
+
+        els.toggleSettings.addEventListener("click", () => {
+          document.body.classList.toggle("settings-open");
+          els.toggleSettings.textContent = document.body.classList.contains("settings-open") ? "設定を閉じる" : "設定を開く";
+        });
+
+        document.addEventListener("keydown", (event) => {
+          if (event.target && ["INPUT", "SELECT", "BUTTON"].includes(event.target.tagName)) return;
+          if (event.code === "Space") {
+            event.preventDefault();
+            isPlaying ? stopPlayback(true) : play();
+          }
+          if (event.key.toLowerCase() === "r") reset();
+        });
+      }
+
+      window.addEventListener("beforeunload", () => {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(settings));
+      });
+
+      syncControlsFromSettings();
+      bindEvents();
+      updateDisplay();
+    })();
+  </script>
+</body>
+</html>
